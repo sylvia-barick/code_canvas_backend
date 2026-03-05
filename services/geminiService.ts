@@ -11,13 +11,13 @@ const parseDataUrl = (dataUrl: string) => {
 const responseSchema = {
   type: Type.OBJECT,
   properties: {
-    isValid: { 
-      type: Type.BOOLEAN, 
-      description: "True if both images are clearly website landing pages or software UI mockups." 
+    isValid: {
+      type: Type.BOOLEAN,
+      description: "True if both images are clearly website landing pages or software UI mockups."
     },
-    validationError: { 
-      type: Type.STRING, 
-      description: "Explanation if images are not landing pages." 
+    validationError: {
+      type: Type.STRING,
+      description: "Explanation if images are not landing pages."
     },
     imageA: {
       type: Type.OBJECT,
@@ -57,8 +57,8 @@ const responseSchema = {
       },
       required: ["scores", "totalScore", "summary"]
     },
-    overallWinner: { 
-      type: Type.STRING, 
+    overallWinner: {
+      type: Type.STRING,
       description: "Choose 'A', 'B', or 'Draw'."
     },
     visualDifferences: {
@@ -81,7 +81,7 @@ async function fetchWithRetry(fn: () => Promise<any>, maxRetries = 3): Promise<a
       lastError = error;
       const isRateLimit = error.message?.includes("429") || error.message?.includes("Too Many Requests");
       const isServerError = error.message?.includes("500") || error.message?.includes("503");
-      
+
       if (isRateLimit || isServerError) {
         const waitTime = Math.pow(2, i) * 1000 + Math.random() * 1000;
         await sleep(waitTime);
@@ -94,19 +94,19 @@ async function fetchWithRetry(fn: () => Promise<any>, maxRetries = 3): Promise<a
 }
 
 export const evaluateLandingPages = async (
-  imageADataUrl: string, 
+  imageADataUrl: string,
   imageBDataUrl: string
 ): Promise<ComparisonResult> => {
   return fetchWithRetry(async () => {
-    // Explicitly check for API_KEY presence to provide better error messaging
-    const apiKey = import.meta.env.VITE_API_KEY;
+    // Check multiple locations for the API key to ensure compatibility across local dev and Vercel deployments
+    const apiKey = import.meta.env.VITE_API_KEY || import.meta.env.GEMINI_API_KEY || (process as any).env?.GEMINI_API_KEY;
 
     if (!apiKey) {
-      throw new Error("API_KEY environment variable is missing. Please set it in Vercel settings.");
+      throw new Error("API_KEY environment variable is missing. Please set VITE_API_KEY or GEMINI_API_KEY in Vercel settings.");
     }
 
     const ai = new GoogleGenAI({ apiKey });
-    
+
     const imgA = parseDataUrl(imageADataUrl);
     const imgB = parseDataUrl(imageBDataUrl);
 
@@ -117,7 +117,8 @@ export const evaluateLandingPages = async (
         {
           role: "user",
           parts: [
-            { text: "Perform a design audit of these two landing page variants. Image A is the original, Image B is the variant. Use the specified JSON schema." },
+            // A much shorter prompt reduces token input processing time significantly
+            { text: "Compare these two landing page variants (Image A: Control, Image B: Variant) using the JSON schema." },
             { inlineData: { mimeType: imgA.mimeType, data: imgA.data } },
             { inlineData: { mimeType: imgB.mimeType, data: imgB.data } }
           ]
@@ -126,12 +127,13 @@ export const evaluateLandingPages = async (
       config: {
         responseMimeType: "application/json",
         responseSchema: responseSchema,
+        temperature: 0, // 0 gives the most deterministic and fastest generation
       }
     });
 
     const resultText = response.text;
     if (!resultText) throw new Error("The AI returned an empty response.");
-    
+
     try {
       const parsed = JSON.parse(resultText);
       if (parsed.isValid === false) {

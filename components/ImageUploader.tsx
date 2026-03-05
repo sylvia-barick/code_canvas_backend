@@ -13,15 +13,49 @@ interface ImageUploaderProps {
 const ImageUploader: React.FC<ImageUploaderProps> = ({ id, label, onImageSelect, selectedImage, isProcessing }) => {
   const [isDragging, setIsDragging] = useState(false);
 
+  const resizeImage = (dataUrl: string, maxWidth = 800): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth) {
+          height = (height * maxWidth) / width;
+          width = maxWidth;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.drawImage(img, 0, 0, width, height);
+        // Using JPEG compression for massive reduction in string size
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = dataUrl;
+    });
+  };
+
   const handleFile = useCallback((file: File) => {
     if (file && file.type.startsWith('image/')) {
       const reader = new FileReader();
-      reader.onload = (e) => {
-        onImageSelect({
-          file,
-          preview: e.target?.result as string,
-          name: file.name
-        });
+      reader.onload = async (e) => {
+        const originalData = e.target?.result as string;
+        try {
+          const resizedData = await resizeImage(originalData);
+          onImageSelect({
+            file,
+            preview: resizedData,
+            name: file.name
+          });
+        } catch (err) {
+          onImageSelect({
+            file,
+            preview: originalData,
+            name: file.name
+          });
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -52,26 +86,26 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ id, label, onImageSelect,
           </span>
         )}
       </div>
-      
+
       <div
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         className={`relative h-[480px] rounded-[48px] transition-all duration-700 overflow-hidden flex items-center justify-center border-2 border-dashed
-          ${selectedImage 
-            ? 'border-indigo-200/50 bg-white shadow-[0_32px_64px_-12px_rgba(0,0,0,0.08)]' 
+          ${selectedImage
+            ? 'border-indigo-200/50 bg-white shadow-[0_32px_64px_-12px_rgba(0,0,0,0.08)]'
             : 'border-slate-200 bg-white/50 hover:bg-white hover:border-indigo-300 shadow-sm'}
           ${isDragging ? 'bg-indigo-50 border-indigo-400 scale-[1.01] shadow-2xl' : ''}
         `}
       >
         {selectedImage ? (
           <div className="relative w-full h-full p-4">
-            <img 
-              src={selectedImage.preview} 
-              alt="Preview" 
+            <img
+              src={selectedImage.preview}
+              alt="Preview"
               className={`w-full h-full object-cover rounded-[36px] transition-all duration-700 ${isProcessing ? 'brightness-50 grayscale blur-[2px]' : ''}`}
             />
-            
+
             {/* Scanning Animation */}
             {isProcessing && (
               <div className="absolute inset-0 z-20 overflow-hidden rounded-[36px] pointer-events-none">
@@ -110,15 +144,15 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ id, label, onImageSelect,
               <p className="text-sm font-medium text-slate-400">Drag or <span className="text-indigo-600 font-bold hover:underline">browse gallery</span></p>
             </div>
             <div className="pt-6 flex items-center space-x-3 opacity-20 grayscale transition-all group-hover:opacity-60 group-hover:grayscale-0">
-               <div className="px-3 py-1 bg-slate-100 text-[9px] font-black rounded-lg uppercase">High-Res Only</div>
+              <div className="px-3 py-1 bg-slate-100 text-[9px] font-black rounded-lg uppercase">High-Res Only</div>
             </div>
           </div>
         )}
-        <input 
+        <input
           id={id}
-          type="file" 
+          type="file"
           accept="image/*"
-          className="absolute inset-0 opacity-0 cursor-pointer" 
+          className="absolute inset-0 opacity-0 cursor-pointer"
           onChange={handleChange}
           disabled={!!selectedImage || isProcessing}
         />
