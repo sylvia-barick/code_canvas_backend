@@ -110,9 +110,9 @@ export const evaluateLandingPages = async (
     const imgA = parseDataUrl(imageADataUrl);
     const imgB = parseDataUrl(imageBDataUrl);
 
-    // Using gemini-3-flash-preview as per mandated guidelines for vision/content tasks
+    // Using gemini-2.5-flash for faster and more stable performance (avoiding 503 errors typical with preview models under high demand)
     const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-2.5-flash",
       contents: [
         {
           role: "user",
